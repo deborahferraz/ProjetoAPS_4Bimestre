@@ -1,0 +1,2131 @@
+
+
+===== eslint.config.js =====
+import js from '@eslint/js'
+import globals from 'globals'
+import reactHooks from 'eslint-plugin-react-hooks'
+import reactRefresh from 'eslint-plugin-react-refresh'
+import { defineConfig, globalIgnores } from 'eslint/config'
+
+export default defineConfig([
+  globalIgnores(['dist']),
+  {
+    files: ['**/*.{js,jsx}'],
+    extends: [
+      js.configs.recommended,
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite,
+    ],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  },
+])
+
+
+===== index.html =====
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Last Fairy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Pixelify+Sans:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+
+
+===== package.json =====
+
+{
+  "name": "fadinha-floresta",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "vite": "^5.4.8"
+  }
+}
+
+
+===== src/App.jsx =====
+import { Routes, Route } from 'react-router-dom';
+import Layout from './components/Layout.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import Menu from './pages/Menu.jsx';
+import Game from './pages/Game.jsx';
+import Ranking from './pages/Ranking.jsx';
+import Login from './pages/Login.jsx';
+import Register from './pages/Register.jsx';
+import Logout from './pages/Logout.jsx';
+import Profile from './pages/Profile.jsx';
+import SaveScore from './pages/SaveScore.jsx';
+import Achievements from './pages/Achievements.jsx';
+import NotFound from './pages/NotFound.jsx';
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Menu />} />
+        <Route path="/jogar" element={<Game />} />
+        <Route path="/ranking" element={<Ranking />} />
+        <Route path="/conquistas" element={<Achievements />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/cadastro" element={<Register />} />
+        <Route path="/sair" element={<Logout />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/perfil" element={<Profile />} />
+          <Route path="/salvar" element={<SaveScore />} />
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}
+
+
+===== src/components/FormField.jsx =====
+export default function FormField({ label, name, type = 'text', value, onChange, error, ...rest }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        name={name}
+        type={type}
+        value={value}
+        onChange={onChange}
+        aria-invalid={!!error}
+        className={error ? 'invalid' : ''}
+        {...rest}
+      />
+      {error && <small className="error">{error}</small>}
+    </label>
+  );
+}
+
+
+===== src/components/GameOverPanel.jsx =====
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { usePendingScore } from '../context/PendingScoreContext.jsx';
+import { supabase } from '../lib/supabaseClient.js';
+import { submitScore } from '../services/scoreService.js';
+
+function saveLocalStats(r) {
+  const s = JSON.parse(localStorage.getItem('lf-stats') ?? '{}');
+  const next = {
+    games: (s.games ?? 0) + 1,
+    wins: (s.wins ?? 0) + (r.victory ? 1 : 0),
+    bestScore: Math.max(s.bestScore ?? 0, r.score),
+    bestLevel: Math.max(s.bestLevel ?? 0, r.level),
+    bestKills: Math.max(s.bestKills ?? 0, r.kills ?? 0),
+  };
+  localStorage.setItem('lf-stats', JSON.stringify(next));
+}
+
+export default function GameOverPanel({ result, onRestart }) {
+  const { user, displayName } = useAuth();
+  const { setPendingScore } = usePendingScore();
+  const navigate = useNavigate();
+  const [status, setStatus] = useState('idle');
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => { saveLocalStats(result); }, [result]);
+
+  const save = async () => {
+    if (!user) {
+      setPendingScore({ score: result.score, level: result.level });
+      navigate('/login', { state: { from: '/salvar' } });
+      return;
+    }
+    setStatus('saving');
+    try {
+      const { updated, record } = await submitScore({
+        userId: user.id, displayName, score: result.score, level: result.level,
+      });
+      setMsg(updated ? '🏆 Novo recorde salvo!' : `Seu recorde continua sendo ${record.best_score}.`);
+      setStatus('done');
+    } catch (e) {
+      setMsg(e.message);
+      setStatus('error');
+    }
+  };
+
+  const stats = [
+    ['Pontuação', result.score],
+    ['Nível', result.level],
+    ['Inimigos', result.kills ?? 0],
+    ['Tempo', `${result.time ?? 0}s`],
+  ];
+
+  return (
+    <div className="overlay">
+      <div className="gameover">
+        <div className="frame">
+          <span className="eyebrow">{result.victory ? 'Vitória' : 'Game Over'}</span>
+          <h2 className="go-title">{result.victory ? 'A floresta está salva!' : 'A guardiã caiu...'}</h2>
+          <div className="go-stats">
+            {stats.map(([label, v]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <strong>{v}</strong>
+              </div>
+            ))}
+          </div>
+          {msg && <p className={status === 'error' ? 'error' : 'ok'}>{msg}</p>}
+          <div className="go-actions">
+            <Link className="btn-pill" to="/ranking">Ranking</Link>
+            <Link className="btn-pill" to="/">Início</Link>
+            {supabase && status !== 'done' && (
+              <button className="btn-pill" onClick={save} disabled={status === 'saving'}>
+                {status === 'saving' ? 'Salvando...' : user ? 'Salvar' : 'Entrar e salvar'}
+              </button>
+            )}
+          </div>
+        </div>
+        <button className="btn-leaf" onClick={onRestart}>↻ Jogar novamente</button>
+      </div>
+    </div>
+  );
+}
+
+
+===== src/components/Hud.jsx =====
+export default function Hud({ hud, paused, onPause }) {
+  const { score, lives, level, energy, power } = hud;
+  return (
+    <div className="hud">
+      <div className="hud-row">
+        <span>⭐ {score}</span>
+        <span>Nível {level}</span>
+        <span>{'💚'.repeat(Math.max(0, lives))}</span>
+        <button className="btn small" onClick={onPause}>{paused ? '▶' : '⏸'}</button>
+      </div>
+      <div className="hud-row">
+        <div className="energy" title="Energia especial (E)">
+          <div className={`energy-fill ${energy >= 100 ? 'full' : ''}`} style={{ width: `${energy}%` }} />
+        </div>
+        <span>Poder {'✦'.repeat(power)}</span>
+      </div>
+    </div>
+  );
+}
+
+
+===== src/components/Layout.jsx =====
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { supabase } from '../lib/supabaseClient.js';
+
+export default function Layout() {
+  const { user, displayName } = useAuth();
+  const { pathname } = useLocation();
+  const isMenu = pathname === '/';
+  const isGame = pathname === '/jogar';
+  return (
+    <div className="app">
+      <header className={`topbar ${isMenu ? 'topbar-clear' : ''}`}>
+        <NavLink to="/" className="brand">🧚 The Last Fairy</NavLink>
+        <nav>
+          <NavLink to="/jogar">Jogar</NavLink>
+          <NavLink to="/ranking">Ranking</NavLink>
+          {user ? (
+            <>
+              <NavLink to="/perfil">{displayName}</NavLink>
+              <NavLink to="/sair">Sair</NavLink>
+            </>
+          ) : (
+            <>
+              <NavLink to="/login">Entrar</NavLink>
+              <NavLink to="/cadastro">Cadastrar</NavLink>
+            </>
+          )}
+        </nav>
+      </header>
+      {!supabase && !isGame && (
+        <div className="alert">Supabase não configurado. Ranking e login estão desativados.</div>
+      )}
+      <main className={`content ${isGame ? 'content-game' : ''}`}>
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+
+===== src/components/ProtectedRoute.jsx =====
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+
+export default function ProtectedRoute() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <p className="center">Carregando...</p>;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return <Outlet />;
+}
+
+
+===== src/context/AuthContext.jsx =====
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../lib/supabaseClient.js';
+import * as auth from '../services/authService.js';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return; }
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setLoading(false);
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const value = useMemo(() => {
+    const user = session?.user ?? null;
+    return {
+      session,
+      user,
+      loading,
+      displayName: user?.user_metadata?.display_name ?? 'Jogador',
+      signIn: auth.signIn,
+      signUp: auth.signUp,
+      signOut: auth.signOut,
+    };
+  }, [session, loading]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth deve ser usado dentro de AuthProvider');
+  return ctx;
+}
+
+
+===== src/context/PendingScoreContext.jsx =====
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+
+const PendingScoreContext = createContext(null);
+
+export function PendingScoreProvider({ children }) {
+  const [pendingScore, setPendingScore] = useState(null);
+  const clearPendingScore = useCallback(() => setPendingScore(null), []);
+  const value = useMemo(
+    () => ({ pendingScore, setPendingScore, clearPendingScore }),
+    [pendingScore, clearPendingScore]
+  );
+  return <PendingScoreContext.Provider value={value}>{children}</PendingScoreContext.Provider>;
+}
+
+export function usePendingScore() {
+  const ctx = useContext(PendingScoreContext);
+  if (!ctx) throw new Error('usePendingScore deve ser usado dentro de PendingScoreProvider');
+  return ctx;
+}
+
+
+===== src/game/Engine.js =====
+import { ENEMY_DEFS } from './enemies.js';
+
+export const W = 1080;
+export const H = 720;
+export const BOSS_LEVEL = 8;
+const LEVEL_TIME = 25; // segundos por nível
+
+const DIFFS = {
+  facil: { mult: 0.8, lives: 5 },
+  normal: { mult: 1, lives: 3 },
+  dificil: { mult: 1.25, lives: 2 },
+};
+const BULLET_STYLE = {
+  pollen: ['#ffb330', 4], petal: ['#ff8fc8', 5], leaf: ['#8fe36a', 5],
+  seed: ['#9a6b3a', 7], spark: ['#ffe680', 3],
+};
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hit = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (a.r + b.r) ** 2;
+// Ajustes por inimigo: quadros usados, espelhamento e mistura entre quadros
+const ANIM_FIX = {
+  bee: { frames: [0, 1], flip: true, facesRight: true, blend: false },
+  dryad: { frames: [0, 1] },
+};
+
+
+/** Alinha os quadros pelo centro de massa do desenho e iguala o tamanho deles. */
+function normalizeAnim(img, list) {
+  const cv = document.createElement('canvas');
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  const info = list.map((rc) => {
+    const w = Math.round(rc.w), h = Math.round(rc.h);
+    cv.width = w; cv.height = h;
+    c.clearRect(0, 0, w, h);
+    c.drawImage(img, rc.x, rc.y, rc.w, rc.h, 0, 0, w, h);
+    const d = c.getImageData(0, 0, w, h).data;
+    let minX = w, minY = h, maxX = -1, maxY = -1, sx = 0, sy = 0, n = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const a = d[(y * w + x) * 4 + 3];
+        if (a < 40) continue;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        sx += x * a; sy += y * a; n += a;
+      }
+    }
+    return maxX < 0 ? null : { rc, cx: sx / n, cy: sy / n, minX, minY, maxX, maxY };
+  }).filter(Boolean);
+  if (!info.length) return list;
+  const hw = Math.max(...info.map((i) => Math.max(i.cx - i.minX, i.maxX - i.cx))) + 2;
+  const hh = Math.max(...info.map((i) => Math.max(i.cy - i.minY, i.maxY - i.cy))) + 2;
+  return info.map((i) => ({ x: i.rc.x + i.cx - hw, y: i.rc.y + i.cy - hh, w: hw * 2, h: hh * 2 }));
+}
+
+export default class Engine {
+  constructor(canvas, assets, { difficulty = 'normal', onHud = () => { }, onEvent = () => { } } = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.ctx.imageSmoothingQuality = 'high';
+    this.a = assets;
+    this.anims = Object.fromEntries(
+      Object.entries(assets.sprites.ENEMY).map(([k, l]) => {
+        const fix = ANIM_FIX[k];
+        const src = fix?.frames ? fix.frames.map((i) => l[i]).filter(Boolean) : l;
+        return [k, normalizeAnim(assets.enemies, src.length ? src : l)];
+      })
+    );
+
+    this.cfg = DIFFS[difficulty] ?? DIFFS.normal;
+    this.onHud = onHud;
+    this.onEvent = onEvent;
+    this.keys = new Set();
+    this.pointer = null;
+    this.vignette = this.ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    this.vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    this.vignette.addColorStop(1, 'rgba(0,15,5,0.55)');
+    this.loop = this.loop.bind(this);
+    this.onKeyDown = this.onKeyDown.bind(this);
+    this.onKeyUp = this.onKeyUp.bind(this);
+    this.onBlur = this.onBlur.bind(this);
+    this.onPointer = this.onPointer.bind(this);
+    this.reset();
+  }
+
+  // ---------- ciclo de vida ----------
+  reset() {
+    Object.assign(this, {
+      state: 'playing', time: 0, playTime: 0, score: 0, level: 1, kills: 0,
+      lives: this.cfg.lives, energy: 0, power: 1,
+      bullets: [], ebullets: [], enemies: [], items: [], fx: [], texts: [],
+      spawnT: 1, fireT: 0, altT: 0, boss: null, endT: 0, hudT: 0, last: null,
+    });
+    this.p = { x: W / 2, y: H - 90, r: 12, speed: 260, dir: 'idle', anim: 0, inv: 1.5, hurtT: 0, regenT: 0, deathT: 0 };
+    this.initParallax();
+  }
+
+  start() {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t) =>
+      this.canvas.addEventListener(t, this.onPointer)
+    );
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t) =>
+      this.canvas.removeEventListener(t, this.onPointer)
+    );
+  }
+
+  togglePause() {
+    if (this.state === 'playing') this.state = 'paused';
+    else if (this.state === 'paused') this.state = 'playing';
+    else return;
+    this.keys.clear();
+    this.onEvent('pause', this.state === 'paused');
+  }
+
+  // ---------- entrada ----------
+  onKeyDown(e) {
+    const k = e.key.toLowerCase();
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    if (k === 'p' || k === 'escape') { if (!e.repeat) this.togglePause(); return; }
+    this.keys.add(k);
+  }
+  onKeyUp(e) { this.keys.delete(e.key.toLowerCase()); }
+  onBlur() { this.keys.clear(); if (this.state === 'playing') this.togglePause(); }
+
+  onPointer(e) {
+    if (e.type === 'pointerup' || e.type === 'pointercancel') { this.pointer = null; return; }
+    if (e.type === 'pointermove' && !this.pointer) return;
+    const b = this.canvas.getBoundingClientRect();
+    const offset = e.pointerType === 'touch' ? 70 : 0;
+    this.pointer = { x: ((e.clientX - b.left) * W) / b.width, y: ((e.clientY - b.top) * H) / b.height - offset };
+  }
+
+  // ---------- loop ----------
+  loop(now) {
+    const dt = Math.min(0.033, (now - (this.last ?? now)) / 1000);
+    this.last = now;
+    if (this.state !== 'paused') this.update(dt);
+    this.draw();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.updateParallax(dt);
+    if (this.state === 'ended') return;
+    const playing = this.state === 'playing';
+    if (playing) {
+      this.playTime += dt;
+      this.updatePlayer(dt);
+      this.updateLevel();
+      this.spawn(dt);
+    } else {
+      if (this.state === 'dying') this.p.deathT += dt;
+      this.endT -= dt;
+      if (this.endT <= 0) this.finish();
+    }
+    this.updateEntities(dt, playing);
+    this.hudT -= dt;
+    if (this.hudT <= 0) { this.hudT = 0.1; this.emitHud(); }
+  }
+
+  emitHud() {
+    this.onHud({ score: Math.floor(this.score), lives: this.lives, level: this.level, energy: Math.floor(this.energy), power: this.power });
+  }
+
+  finish() {
+    const victory = this.state === 'winning';
+    this.state = 'ended';
+    this.emitHud();
+    this.onEvent('end', { score: Math.floor(this.score), level: this.level, victory, kills: this.kills, time: Math.floor(this.playTime) });
+  }
+
+  // ---------- jogadora ----------
+  updatePlayer(dt) {
+    const p = this.p, k = this.keys;
+    let dx = 0, dy = 0;
+    if (k.has('arrowleft') || k.has('a')) dx--;
+    if (k.has('arrowright') || k.has('d')) dx++;
+    if (k.has('arrowup') || k.has('w')) dy--;
+    if (k.has('arrowdown') || k.has('s')) dy++;
+    if (this.pointer) {
+      const tx = this.pointer.x - p.x, ty = this.pointer.y - p.y, d = Math.hypot(tx, ty);
+      dx = 0; dy = 0;
+      if (d > 4) { const f = Math.min(1, d / 40); dx = (tx / d) * f; dy = (ty / d) * f; }
+    } else if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
+
+    p.x = clamp(p.x + dx * p.speed * dt, 20, W - 20);
+    p.y = clamp(p.y + dy * p.speed * dt, 40, H - 30);
+    p.dir = dy < -0.3 ? 'up' : dy > 0.3 ? 'down' : dx < -0.3 ? 'left' : dx > 0.3 ? 'right' : 'idle';
+    p.anim += dt;
+    p.inv = Math.max(0, p.inv - dt);
+    p.hurtT -= dt;
+    p.regenT -= dt;
+
+    this.fireT -= dt;
+    this.altT -= dt;
+    if ((k.has(' ') || this.pointer) && this.fireT <= 0) { this.fireNormal(); this.fireT = 0.17; }
+    if (k.has('shift')) this.fireAlt();
+    if (k.has('e')) this.special();
+  }
+
+  fireNormal() {
+    const p = this.p;
+    const mk = (x, kind, vx = 0) =>
+      this.bullets.push({ x, y: p.y - 24, vx, vy: -560, kind, r: kind === 'strong' ? 8 : 5, dmg: kind === 'strong' ? 2 : 1 });
+    if (this.power === 1) mk(p.x, 'normal');
+    else if (this.power === 2) { mk(p.x - 8, 'normal'); mk(p.x + 8, 'normal'); }
+    else { mk(p.x, 'strong'); mk(p.x - 14, 'normal', -40); mk(p.x + 14, 'normal', 40); }
+  }
+
+  fireAlt() {
+    if (this.state !== 'playing' || this.altT > 0) return;
+    this.altT = 0.7;
+    for (const a of [-0.35, -0.17, 0, 0.17, 0.35]) {
+      this.bullets.push({ x: this.p.x, y: this.p.y - 20, vx: Math.sin(a) * 480, vy: -Math.cos(a) * 480, kind: 'alt', r: 6, dmg: 1 });
+    }
+  }
+
+  special() {
+    if (this.state !== 'playing' || this.energy < 100) return;
+    const p = this.p;
+    this.energy = 0;
+    this.bullets.push({ x: p.x, y: p.y - 30, vx: 0, vy: -360, kind: 'wave', r: 40, pierce: true, dmg: 0 });
+    this.fx.push({ kind: 'area', x: p.x, y: p.y, t: 0, dur: 0.5 });
+    for (const b of this.ebullets) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 160 ** 2) b.dead = true;
+    this.onEvent('message', '✨ Onda de Luz!');
+  }
+
+  damage() {
+    const p = this.p;
+    if (p.inv > 0 || this.state !== 'playing') return;
+    this.lives--;
+    p.inv = 2;
+    p.hurtT = 0.5;
+    p.heavy = this.lives <= 1;
+    this.power = Math.max(1, this.power - 1);
+    if (this.lives <= 0) {
+      this.state = 'dying';
+      this.endT = 1.4;
+      p.deathT = 0;
+      this.onEvent('message', 'Fim de jogo!');
+    } else {
+      this.onEvent('message', p.heavy ? 'Cuidado! Última vida!' : 'Você foi atingida!');
+    }
+  }
+
+  // ---------- progressão ----------
+  updateLevel() {
+    if (this.boss || this.level >= BOSS_LEVEL) return;
+    const lvl = Math.min(BOSS_LEVEL, 1 + Math.floor(this.playTime / LEVEL_TIME));
+    if (lvl <= this.level) return;
+    this.level = lvl;
+    if (lvl === BOSS_LEVEL) {
+      this.boss = this.makeEnemy('boss', W / 2, -90, { phase: 0, phaseT: 3, ang: 0, spinT: 0 });
+      this.enemies.push(this.boss);
+      this.onEvent('message', '⚠ A Comandante da Floresta chegou!');
+    } else {
+      const novos = Object.values(ENEMY_DEFS).filter((d) => d.unlock === lvl).map((d) => d.name);
+      this.onEvent('message', `Nível ${lvl}!${novos.length ? ` Novo: ${novos.join(', ')}` : ''}`);
+    }
+  }
+
+  spawn(dt) {
+    if (this.boss) return;
+    this.spawnT -= dt;
+    if (this.spawnT > 0) return;
+    this.spawnT = (Math.max(0.4, 1.6 - 0.15 * this.level) / this.cfg.mult) * rnd(0.8, 1.2);
+
+    const pool = Object.entries(ENEMY_DEFS).filter(([, d]) => d.unlock && d.unlock <= this.level);
+    let pick = Math.random() * pool.reduce((s, [, d]) => s + d.weight, 0);
+    let type = pool[0][0];
+    for (const [t, d] of pool) { pick -= d.weight; if (pick <= 0) { type = t; break; } }
+
+    if (type === 'butterfly') {
+      const y = rnd(110, 220);
+      const startX = rnd(60, W - 420);
+      for (let i = 0; i < 5; i++) this.enemies.push(this.makeEnemy('butterfly', startX + i * 90, -40 - i * 25, { targetY: y }));
+      this.spawnT += 1.5;
+    } else if (type === 'nectar') {
+      const x = rnd(80, W - 80);
+      [[0, 0], [-40, -40], [40, -40]].forEach(([dx, dy]) => this.enemies.push(this.makeEnemy('nectar', x + dx, -40 + dy)));
+    } else {
+      this.enemies.push(this.makeEnemy(type, rnd(type === 'dryad' ? 120 : 40, type === 'dryad' ? W - 120 : W - 40), -40));
+    }
+  }
+
+  makeEnemy(type, x, y, extra = {}) {
+    const d = ENEMY_DEFS[type];
+    const hp = d.hp * (type === 'boss' ? this.cfg.mult : 1 + (this.level - 1) * 0.08);
+    return {
+      type, x, y, baseX: x, t: type === 'boss' ? 0 : Math.random() * 2,
+      hp, maxHp: hp, size: d.size, r: d.size * 0.36,
+      speed: d.speed * (0.9 + this.level * 0.04) * this.cfg.mult,
+      shootT: rnd(1, 2.2), flash: 0, targetY: rnd(90, 240), ...extra,
+    };
+  }
+
+  // ---------- inimigos ----------
+  eshot(x, y, vx, vy, kind, extra = {}) {
+    this.ebullets.push({ x, y, vx, vy, kind, r: BULLET_STYLE[kind][1], ...extra });
+  }
+
+  aim(e, speed, spread = 0) {
+    const a = Math.atan2(this.p.y - e.y, this.p.x - e.x) + spread;
+    return [Math.cos(a) * speed, Math.sin(a) * speed];
+  }
+
+  updateEnemy(e, dt) {
+    e.t += dt;
+    e.flash = Math.max(0, e.flash - dt);
+    e.shootT -= dt;
+    const fire = e.shootT <= 0 && e.y > 0 && e.y < H * 0.75 && this.state === 'playing';
+
+    switch (e.type) {
+      case 'beetle':
+        e.y += e.speed * dt;
+        e.x = e.baseX + Math.sin(e.t * 2) * 22;
+        break;
+      case 'bee':
+        e.y += e.speed * dt;
+        e.x = e.baseX + Math.sin(e.t * 5) * 70;
+        if (fire) { e.shootT = rnd(1.6, 2.4); const [vx, vy] = this.aim(e, 190); this.eshot(e.x, e.y + 10, vx, vy, 'pollen'); }
+        break;
+      case 'butterfly':
+        if (e.t < 9) { e.y += (e.targetY - e.y) * Math.min(1, dt * 1.5); e.x = e.baseX + Math.sin(e.t * 1.2) * 40; }
+        else e.y += e.speed * 1.4 * dt;
+        if (fire) { e.shootT = rnd(2, 3.2); this.eshot(e.x, e.y + 14, 0, 170, 'petal'); }
+        break;
+      case 'dragonfly':
+        e.moveT = (e.moveT ?? 0) - dt;
+        if (e.moveT <= 0) { e.moveT = rnd(0.4, 0.9); e.vx = rnd(-1, 1) * e.speed; e.vy = rnd(0.2, 1) * e.speed; }
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x < 30 || e.x > W - 30) { e.vx *= -1; e.x = clamp(e.x, 30, W - 30); }
+        if (fire) { e.shootT = rnd(1.3, 2); this.eshot(e.x - 10, e.y, -120, 150, 'leaf'); this.eshot(e.x + 10, e.y, 120, 150, 'leaf'); }
+        break;
+      case 'nectar':
+        e.y += e.speed * dt;
+        if (e.vx) { e.x = clamp(e.x + e.vx * dt, 20, W - 20); e.vx *= 0.98; }
+        else e.x = e.baseX + Math.sin(e.t * 1.5) * 15;
+        break;
+      case 'plant':
+        if (e.t < 8) e.y += (e.targetY - e.y) * Math.min(1, dt * 1.2);
+        else e.y += e.speed * dt;
+        if (fire) { e.shootT = rnd(2, 3); this.eshot(e.x, e.y + 16, 0, 40, 'seed', { grav: 260 }); }
+        break;
+      case 'mushroom':
+        e.y += e.speed * dt;
+        if (fire) {
+          e.shootT = rnd(1.8, 2.6);
+          const [vx, vy] = this.aim(e, 200);
+          for (let i = 0; i < 3; i++) this.eshot(e.x - vx * 0.06 * i, e.y + 20 - vy * 0.06 * i, vx, vy, 'leaf');
+        }
+        break;
+      case 'dryad':
+        e.cy = (e.cy ?? e.y) + e.speed * dt;
+        e.rad = Math.min(110, (e.rad ?? 10) + 20 * dt);
+        e.x = clamp(e.baseX + Math.cos(e.t * 2) * e.rad, 30, W - 30);
+        e.y = e.cy + Math.sin(e.t * 2) * e.rad * 0.4;
+        if (fire) {
+          e.shootT = rnd(1.6, 2.2);
+          for (let i = -2; i <= 2; i++) { const [vx, vy] = this.aim(e, 180, i * 0.18); this.eshot(e.x, e.y, vx, vy, 'leaf'); }
+        }
+        break;
+      case 'boss':
+        this.updateBoss(e, dt);
+        break;
+    }
+    if (e.type !== 'boss' && e.y > H + 80) e.gone = true;
+  }
+
+  updateBoss(e, dt) {
+    const rage = e.hp < e.maxHp / 2;
+    if (e.y < 150) { e.y += 60 * dt; return; }
+    e.x = W / 2 + Math.sin(e.t * 0.6) * (W * 0.3);
+    if (this.state !== 'playing') return;
+
+    e.phaseT -= dt;
+    if (e.phaseT <= 0) {
+      e.phase = (e.phase + 1) % 3;
+      e.phaseT = rage ? 2.4 : 3.2;
+      if (e.phase === 0) {
+        const n = rage ? 24 : 16;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + e.t;
+          this.eshot(e.x, e.y, Math.cos(a) * 150, Math.sin(a) * 150, 'petal');
+        }
+      }
+      if (e.phase === 2) {
+        this.enemies.push(
+          this.makeEnemy('beetle', e.x - 80, e.y),
+          this.makeEnemy('beetle', e.x + 80, e.y),
+          this.makeEnemy('butterfly', e.x - 40, e.y + 20, { targetY: 260 }),
+          this.makeEnemy('butterfly', e.x + 40, e.y + 20, { targetY: 260 })
+        );
+        this.onEvent('message', 'A Comandante invocou lacaios!');
+      }
+    }
+    if (e.phase === 1) {
+      e.spinT -= dt;
+      if (e.spinT <= 0) {
+        e.spinT = rage ? 0.05 : 0.08;
+        e.ang += 0.4;
+        for (const off of [0, Math.PI]) {
+          this.eshot(e.x, e.y, Math.cos(e.ang + off) * 160, Math.sin(e.ang + off) * 160, 'leaf');
+        }
+      }
+    }
+  }
+
+  seedBurst(b) {
+    this.fx.push({ kind: 'boom', x: b.x, y: b.y, t: 0, dur: 0.3, size: 40 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      this.eshot(b.x, b.y, Math.cos(a) * 140, Math.sin(a) * 140, 'spark');
+    }
+  }
+
+  // ---------- entidades e colisões ----------
+  updateEntities(dt, playing) {
+    for (const b of this.bullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.y < -60 || b.x < -40 || b.x > W + 40) b.dead = true;
+    }
+    for (const e of this.enemies) this.updateEnemy(e, dt);
+    for (const b of this.ebullets) {
+      if (b.grav) b.vy += b.grav * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.kind === 'seed' && b.y > H - 30 && !b.dead) { b.dead = true; this.seedBurst(b); }
+      if (b.y > H + 20 || b.y < -40 || b.x < -40 || b.x > W + 40) b.dead = true;
+    }
+    for (const it of this.items) { it.y += 80 * dt; it.t += dt; if (it.y > H + 30) it.dead = true; }
+    for (const f of this.fx) f.t += dt;
+    for (const t of this.texts) { t.t += dt; t.y -= 30 * dt; }
+
+    if (playing) this.collide(dt);
+
+    this.bullets = this.bullets.filter((b) => !b.dead);
+    this.ebullets = this.ebullets.filter((b) => !b.dead);
+    this.enemies = this.enemies.filter((e) => !e.dead && !e.gone);
+    this.items = this.items.filter((i) => !i.dead);
+    this.fx = this.fx.filter((f) => f.t < f.dur);
+    this.texts = this.texts.filter((t) => t.t < 1);
+  }
+
+  collide(dt) {
+    const p = this.p;
+    for (const b of this.bullets) {
+      if (b.dead) continue;
+      if (b.pierce) for (const eb of this.ebullets) if (hit(b, eb)) eb.dead = true;
+      for (const e of this.enemies) {
+        if (e.dead || e.y < -20 || !hit(b, e)) continue;
+        if (b.pierce) { e.hp -= 14 * dt; e.flash = 0.05; }
+        else { e.hp -= b.dmg; e.flash = 0.08; b.dead = true; }
+        if (e.hp <= 0) this.kill(e);
+        if (b.dead) break;
+      }
+    }
+    for (const b of this.ebullets) {
+      if (p.inv > 0) break;
+      if (!b.dead && hit(b, p)) { b.dead = true; if (b.kind === 'seed') this.seedBurst(b); this.damage(); }
+    }
+    for (const e of this.enemies) {
+      if (p.inv > 0) break;
+      if (!e.dead && hit(e, p)) {
+        if (e.type !== 'boss') { e.hp -= 3; if (e.hp <= 0) this.kill(e); }
+        this.damage();
+      }
+    }
+    const reach = { x: p.x, y: p.y, r: 22 };
+    for (const it of this.items) if (!it.dead && hit(it, reach)) { it.dead = true; this.collect(it); }
+  }
+
+  kill(e) {
+    if (e.dead) return;
+    e.dead = true;
+    this.kills++;
+    const d = ENEMY_DEFS[e.type];
+    const pts = Math.round(d.score * (e.small ? 0.5 : 1) * (1 + (this.level - 1) * 0.1) * this.cfg.mult);
+    this.score += pts;
+    this.texts.push({ x: e.x, y: e.y, txt: `+${pts}`, t: 0 });
+    this.fx.push({ kind: 'boom', x: e.x, y: e.y, t: 0, dur: 0.4, size: e.size * 1.2 });
+
+    if (e.type === 'boss') {
+      this.state = 'winning';
+      this.endT = 2;
+      this.ebullets = [];
+      for (const o of this.enemies) o.dead = true;
+      for (let i = 0; i < 8; i++) {
+        this.fx.push({ kind: 'boom', x: e.x + rnd(-70, 70), y: e.y + rnd(-70, 70), t: -i * 0.15, dur: 0.6, size: 120 });
+      }
+      this.onEvent('message', '🌸 Vitória! A floresta está salva!');
+      return;
+    }
+
+    this.energy = Math.min(100, this.energy + 4);
+    if (e.type === 'nectar' && !e.small) {
+      for (const s of [-1, 1]) {
+        this.enemies.push(this.makeEnemy('nectar', e.x + s * 12, e.y, {
+          small: true, vx: s * 90, size: e.size * 0.7, r: e.size * 0.25, hp: 1, maxHp: 1,
+        }));
+      }
+    }
+    const roll = Math.random();
+    if (roll < 0.05 && this.lives < 5) this.items.push({ kind: 'heart', x: e.x, y: e.y, r: 12, t: 0 });
+    else if (roll < 0.1 && this.power < 3) this.items.push({ kind: 'fairy', x: e.x, y: e.y, r: 14, t: 0 });
+  }
+
+  collect(it) {
+    this.score += 50;
+    if (it.kind === 'heart') {
+      this.lives++;
+      this.p.regenT = 0.8;
+      this.onEvent('message', '💚 Cura! +1 vida');
+    } else {
+      this.power = Math.min(3, this.power + 1);
+      this.onEvent('message', '🧚 Poder da fada! Tiro mais forte');
+    }
+  }
+
+  // ---------- parallax ----------
+  initParallax() {
+    this.bgY = 0;
+    this.bgIndex = 0;
+    this.bgPrev = null;
+    this.bgFade = 1;
+    this.mist = Array.from({ length: 10 }, () => ({ x: rnd(0, W), y: rnd(0, H), r: rnd(60, 140), a: rnd(0.04, 0.1) }));
+    this.leaves = Array.from({ length: 32 }, () => this.newLeaf(true));
+    this.fronds = Array.from({ length: 5 }, (_, i) => ({
+      x: i % 2 ? rnd(W - 40, W + 30) : rnd(-30, 40), y: rnd(-H, H), s: rnd(70, 130),
+    }));
+  }
+
+  newLeaf(anyY) {
+    const cols = ['#4f8f2f', '#78b83c', '#a3d65c', '#2f6b2a'];
+    return {
+      x: rnd(0, W), y: anyY ? rnd(0, H) : -20, s: rnd(4, 9), v: rnd(110, 200),
+      rot: rnd(0, 6), vr: rnd(-2, 2), sw: rnd(0, 6), col: cols[Math.floor(Math.random() * 4)],
+    };
+  }
+
+  updateParallax(dt) {
+    const sp = 1 + (this.level - 1) * 0.06;
+    this.bgY += 22 * sp * dt;
+    const target = this.level >= 6 ? 2 : this.level >= 3 ? 1 : 0;
+    if (target !== this.bgIndex) { this.bgPrev = this.bgIndex; this.bgIndex = target; this.bgFade = 0; }
+    this.bgFade = Math.min(1, this.bgFade + dt / 1.5);
+
+    for (const m of this.mist) {
+      m.y += 55 * sp * dt;
+      if (m.y - m.r > H) { m.y = -m.r; m.x = rnd(0, W); }
+    }
+    for (const l of this.leaves) {
+      l.y += l.v * sp * dt;
+      l.sw += dt * 2;
+      l.x += Math.sin(l.sw) * 20 * dt;
+      l.rot += l.vr * dt;
+      if (l.y > H + 20) Object.assign(l, this.newLeaf(false));
+    }
+    for (const f of this.fronds) {
+      f.y += 330 * sp * dt;
+      if (f.y - f.s > H) {
+        f.y = -f.s - rnd(0, H);
+        f.x = Math.random() < 0.5 ? rnd(-30, 40) : rnd(W - 40, W + 30);
+        f.s = rnd(70, 130);
+      }
+    }
+  }
+
+  /** Fundo em ladrilhos espelhados verticalmente: emenda contínua sem costura. */
+  drawBg(c, img, alpha, ox) {
+    const ih = img.height * ((W + 40) / img.width);
+    const period = ih * 2;
+    let y = (this.bgY % period) - period;
+    c.globalAlpha = alpha;
+    for (let i = 0; y < H; i++, y += ih) {
+      if (i % 2 === 0) c.drawImage(img, -20 - ox, y, W + 40, ih);
+      else {
+        c.save();
+        c.translate(0, y + ih);
+        c.scale(1, -1);
+        c.drawImage(img, -20 - ox, 0, W + 40, ih);
+        c.restore();
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  // ---------- desenho ----------
+  sprite(c, img, rect, x, y, h, rot = 0, flip = false) {
+  const w = (h * rect.w) / rect.h;
+  if (rot || flip) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot);
+    if (flip) c.scale(-1, 1);
+    c.drawImage(img, rect.x, rect.y, rect.w, rect.h, -w / 2, -h / 2, w, h);
+    c.restore();
+  } else {
+    c.drawImage(img, rect.x, rect.y, rect.w, rect.h, x - w / 2, y - h / 2, w, h);
+  }
+}
+
+
+  frame(list, t, fps) { return list[Math.floor(t * fps) % list.length]; }
+
+  draw() {
+    const c = this.ctx;
+    const ox = (this.p.x - W / 2) / (W / 2); // deslocamento lateral do parallax
+    c.clearRect(0, 0, W, H);
+
+    // Camada 1 (mais distante): floresta
+    if (this.bgFade < 1 && this.bgPrev != null) this.drawBg(c, this.a.bgs[this.bgPrev], 1, ox * 8);
+    this.drawBg(c, this.a.bgs[this.bgIndex], this.bgFade, ox * 8);
+    c.fillStyle = 'rgba(0,20,8,0.22)';
+    c.fillRect(0, 0, W, H);
+
+    // Camada 2: névoa
+    for (const m of this.mist) {
+      const x = m.x - ox * 16;
+      const g = c.createRadialGradient(x, m.y, 0, x, m.y, m.r);
+      g.addColorStop(0, `rgba(220,255,180,${m.a})`);
+      g.addColorStop(1, 'rgba(220,255,180,0)');
+      c.fillStyle = g;
+      c.fillRect(x - m.r, m.y - m.r, m.r * 2, m.r * 2);
+    }
+
+    // Plano de jogo
+    const S = this.a.sprites.PLAYER;
+    for (const it of this.items) {
+      this.sprite(c, this.a.fairy, it.kind === 'heart' ? S.heart : S.fairyItem, it.x, it.y + Math.sin(it.t * 4) * 3, it.kind === 'heart' ? 26 : 36);
+    }
+    for (const e of this.enemies) this.drawEnemy(c, e);
+
+    c.globalCompositeOperation = 'lighter';
+    for (const b of this.bullets) this.drawBullet(c, b);
+    c.globalCompositeOperation = 'source-over';
+    for (const b of this.ebullets) this.drawEnemyBullet(c, b);
+    this.drawPlayer(c);
+    c.globalCompositeOperation = 'lighter';
+    for (const f of this.fx) this.drawFx(c, f);
+    c.globalCompositeOperation = 'source-over';
+
+    // Camada 3: folhas caindo
+    for (const l of this.leaves) {
+      c.save();
+      c.translate(l.x - ox * 28, l.y);
+      c.rotate(l.rot);
+      c.fillStyle = l.col;
+      c.beginPath();
+      c.ellipse(0, 0, l.s, l.s * 0.45, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    // Camada 4 (mais próxima): copas desfocadas passando rápido
+    c.save();
+    c.filter = 'blur(4px)';
+    c.fillStyle = 'rgba(5,25,10,0.55)';
+    for (const f of this.fronds) {
+      const x = f.x - ox * 45;
+      for (let i = 0; i < 5; i++) {
+        c.beginPath();
+        c.arc(x + Math.cos(i * 1.3) * f.s * 0.4, f.y + Math.sin(i * 1.3) * f.s * 0.4, f.s * 0.45, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.restore();
+
+    // Textos flutuantes, barra do chefe e vinheta
+    c.font = 'bold 16px system-ui, sans-serif';
+    c.textAlign = 'center';
+    for (const t of this.texts) {
+      c.globalAlpha = 1 - t.t;
+      c.fillStyle = '#ffe680';
+      c.fillText(t.txt, t.x, t.y);
+    }
+    c.globalAlpha = 1;
+    if (this.boss && !this.boss.dead && this.boss.y > 0) {
+      c.fillStyle = 'rgba(0,0,0,.5)';
+      c.fillRect(40, 14, W - 80, 12);
+      c.fillStyle = '#ff7fbf';
+      c.fillRect(40, 14, (W - 80) * Math.max(0, this.boss.hp / this.boss.maxHp), 12);
+      c.fillStyle = '#fff';
+      c.font = 'bold 12px system-ui, sans-serif';
+      c.fillText(ENEMY_DEFS.boss.name, W / 2, 42);
+    }
+    c.fillStyle = this.vignette;
+    c.fillRect(0, 0, W, H);
+  }
+
+  drawEnemy(c, e) {
+    const list = this.anims[e.type];
+    const f = e.t * ENEMY_DEFS[e.type].fps;
+    const i = Math.floor(f) % list.length;
+    const j = (i + 1) % list.length;
+    const k = f - Math.floor(f);
+
+    // balanço e inclinação na direção do movimento
+    const isBoss = e.type === 'boss';
+    const vx = e.x - (e.px ?? e.x);
+    e.px = e.x;
+    e.tilt = (e.tilt ?? 0) + ((isBoss ? 0 : clamp(vx * 0.08, -0.35, 0.35)) - (e.tilt ?? 0)) * 0.15;
+    const y = e.y + (isBoss ? Math.sin(e.t * 1.5) * 4 : Math.sin(e.t * 6 + e.baseX) * 2.5);
+
+    if (e.flash > 0) c.filter = 'brightness(2.2)';
+    this.sprite(c, this.a.enemies, list[i], e.x, y, e.size, e.tilt);
+    c.globalAlpha = k; // mistura suave com o próximo quadro
+    this.sprite(c, this.a.enemies, list[j], e.x, y, e.size, e.tilt);
+    c.globalAlpha = 1;
+    c.filter = 'none';
+
+    if (!isBoss && e.maxHp > 3 && e.hp < e.maxHp) {
+      c.fillStyle = 'rgba(0,0,0,.5)';
+      c.fillRect(e.x - 18, e.y - e.size / 2 - 8, 36, 4);
+      c.fillStyle = '#9dff6a';
+      c.fillRect(e.x - 18, e.y - e.size / 2 - 8, 36 * (e.hp / e.maxHp), 4);
+    }
+  }
+
+  drawBullet(c, b) {
+    const S = this.a.sprites.PLAYER, A = this.a.fairy;
+    if (b.kind === 'wave') { this.sprite(c, A, S.wave, b.x, b.y, 96, -Math.PI / 2); return; }
+    const rect = b.kind === 'strong' ? S.shotStrong : b.kind === 'alt' ? S.shotAlt : S.shotNormal;
+    const h = b.kind === 'strong' ? 34 : b.kind === 'alt' ? 30 : 24;
+    this.sprite(c, A, rect, b.x, b.y, h, Math.atan2(b.vx, -b.vy));
+  }
+
+  drawEnemyBullet(c, b) {
+    const [col, r] = BULLET_STYLE[b.kind];
+    c.save();
+    c.translate(b.x, b.y);
+    if (b.kind === 'leaf' || b.kind === 'petal') {
+      c.rotate(Math.atan2(b.vy, b.vx));
+      c.fillStyle = col;
+      c.beginPath(); c.ellipse(0, 0, r * 1.8, r, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.6)';
+      c.beginPath(); c.ellipse(0, 0, r * 0.9, r * 0.35, 0, 0, Math.PI * 2); c.fill();
+    } else {
+      for (const [rad, fill] of [[r * 1.8, `${col}55`], [r, col], [r * 0.4, '#fff']]) {
+        c.fillStyle = fill;
+        c.beginPath(); c.arc(0, 0, rad, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  drawPlayer(c) {
+    const p = this.p, S = this.a.sprites.PLAYER, A = this.a.fairy;
+    if (this.state === 'ended' && this.lives <= 0) return;
+    if (this.state === 'dying') {
+      const i = Math.min(S.death.length - 1, Math.floor(p.deathT / 0.3));
+      this.sprite(c, A, S.death[i], p.x, p.y, 100);
+      return;
+    }
+    let list = S[p.dir], h = 54;
+    if (p.hurtT > 0) { list = p.heavy ? S.hurtHeavy : S.hurtLight; h = 64; }
+    else if (p.regenT > 0) { list = S.regen; h = 110; }
+    if (p.inv > 0 && p.hurtT <= 0 && Math.floor(p.inv * 12) % 2 === 0) c.globalAlpha = 0.45;
+    this.sprite(c, A, this.frame(list, p.anim, 10), p.x, p.y, h);
+    c.globalAlpha = 1;
+  }
+
+  drawFx(c, f) {
+    if (f.t < 0) return;
+    const k = f.t / f.dur, S = this.a.sprites.PLAYER;
+    c.globalAlpha = Math.max(0, 1 - k);
+    if (f.kind === 'boom') this.sprite(c, this.a.fairy, S.explosion, f.x, f.y, f.size * (0.6 + k * 0.6));
+    else this.sprite(c, this.a.fairy, S.area[Math.min(S.area.length - 1, Math.floor(k * S.area.length))], this.p.x, this.p.y, 140);
+    c.globalAlpha = 1;
+  }
+}
+
+
+===== src/game/assets.js =====
+import { PLAYER, ENEMY, SHEET_BASE_WIDTH } from './sprites.js';
+
+const BGS = ['/assets/fundo-1.png', '/assets/fundo-2.png', '/assets/fundo-3.png'];
+let cached = null;
+
+const load = (src) =>
+  new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error(`Não foi possível carregar ${src}`));
+    img.src = src;
+  });
+
+/** Remove o fundo da prancha comparando cada pixel com cores de amostra (chroma key). */
+function removeBackground(img, points, tol) {
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, c.width, c.height);
+  const p = data.data;
+  const s = img.width / SHEET_BASE_WIDTH;
+  const keys = points.map(([x, y]) => {
+    const px = Math.min(c.width - 1, Math.floor(x * s));
+    const py = Math.min(c.height - 1, Math.floor(y * s));
+    const i = (py * c.width + px) * 4;
+    return [p[i], p[i + 1], p[i + 2]];
+  });
+  const soft = tol * 1.8;
+  for (let i = 0; i < p.length; i += 4) {
+    let d = Infinity;
+    for (const k of keys) {
+      const dd = Math.abs(p[i] - k[0]) + Math.abs(p[i + 1] - k[1]) + Math.abs(p[i + 2] - k[2]);
+      if (dd < d) d = dd;
+    }
+    if (d < tol) p[i + 3] = 0;
+    else if (d < soft) p[i + 3] = Math.round((p[i + 3] * (d - tol)) / (soft - tol));
+  }
+  g.putImageData(data, 0, 0);
+  return c;
+}
+
+function scaleRects(obj, s) {
+  if (Array.isArray(obj)) return obj.map((o) => scaleRects(o, s));
+  if ('w' in obj) return { x: obj.x * s, y: obj.y * s, w: obj.w * s, h: obj.h * s };
+  return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, scaleRects(v, s)]));
+}
+
+export async function loadAssets() {
+  if (cached) return cached;
+  const [b1, b2, b3, en, fa] = await Promise.all(
+    [...BGS, '/assets/inimigos.png', '/assets/fada.png'].map(load)
+  );
+  cached = {
+    bgs: [b1, b2, b3],
+    enemies: removeBackground(en, [[4, 4], [780, 500], [1530, 1020]], 48),
+    fairy: removeBackground(fa, [[4, 4], [300, 250], [1530, 1020]], 40),
+    sprites: {
+      PLAYER: scaleRects(PLAYER, fa.width / SHEET_BASE_WIDTH),
+      ENEMY: scaleRects(ENEMY, en.width / SHEET_BASE_WIDTH),
+    },
+  };
+  return cached;
+}
+
+
+===== src/game/enemies.js =====
+// unlock = nível em que o inimigo começa a aparecer; weight = frequência relativa
+export const ENEMY_DEFS = {
+  beetle:    { name: 'Besouro Voador',     hp: 1,   score: 10,   size: 46,  speed: 110, fps: 10, unlock: 1, weight: 4 },
+  bee:       { name: 'Abelha da Floresta', hp: 1,   score: 15,   size: 40,  speed: 150, fps: 14, unlock: 2, weight: 3 },
+  butterfly: { name: 'Borboleta Guardiã',  hp: 3,   score: 25,   size: 52,  speed: 90,  fps: 8,  unlock: 3, weight: 2 },
+  dragonfly: { name: 'Libélula',           hp: 2,   score: 30,   size: 50,  speed: 170, fps: 12, unlock: 4, weight: 2 },
+  nectar:    { name: 'Coletor de Néctar',  hp: 2,   score: 20,   size: 46,  speed: 100, fps: 8,  unlock: 5, weight: 2 },
+  plant:     { name: 'Planta Voadora',     hp: 3,   score: 35,   size: 42,  speed: 80,  fps: 6,  unlock: 6, weight: 1.5 },
+  mushroom:  { name: 'Cogumelo Voador',    hp: 8,   score: 50,   size: 62,  speed: 45,  fps: 5,  unlock: 6, weight: 1.2 },
+  dryad:     { name: 'Dríade Fugitiva',    hp: 6,   score: 80,   size: 56,  speed: 60,  fps: 8,  unlock: 7, weight: 1.2 },
+  boss:      { name: 'Comandante da Floresta', hp: 350, score: 5000, size: 150, speed: 60, fps: 4 },
+};
+
+
+===== src/game/sprites.js =====
+// Coordenadas no tamanho ORIGINAL das spritesheets (1536 px de largura).
+// Se algum quadro aparecer cortado, ajuste cx, cy, w, h aqui.
+export const SHEET_BASE_WIDTH = 1536;
+
+const r = (cx, cy, w, h) => ({ x: cx - w / 2, y: cy - h / 2, w, h });
+const row = (xs, cy, w, h) => xs.map((cx) => r(cx, cy, w, h));
+const MOVE_X = [610, 672, 730, 790, 848];
+
+export const PLAYER = {
+  idle: row([45, 98, 150, 200, 248, 297, 350, 423], 128, 50, 66),
+  up: row(MOVE_X, 80, 48, 54),
+  down: row(MOVE_X, 135, 48, 54),
+  left: row(MOVE_X, 200, 48, 54),
+  right: row(MOVE_X, 262, 48, 54),
+  hurtLight: row([185, 282, 380, 480], 572, 64, 72),
+  hurtHeavy: row([185, 282, 380, 480], 665, 64, 72),
+  death: row([662, 770, 882, 990], 605, 104, 104),
+  regen: row([1130, 1235, 1340, 1460], 605, 84, 130),
+  area: row([70, 172, 272, 378, 484], 408, 100, 110),
+  shotNormal: r(57, 835, 22, 60),
+  shotStrong: r(127, 832, 32, 72),
+  shotAlt: r(214, 835, 44, 70),
+  explosion: r(316, 840, 74, 74),
+  wave: r(405, 840, 66, 84),
+  heart: r(637, 843, 36, 34),
+  fairyItem: r(692, 838, 52, 54),
+};
+
+export const ENEMY = {
+  beetle: row([65, 155, 245, 340, 430, 520, 610, 700], 95, 78, 72),
+  bee: row([838, 912, 985, 1060, 1130, 1200, 1270], 95, 66, 66),
+  butterfly: row([88, 210, 330, 210], 268, 118, 90),
+  dragonfly: row([845, 950, 1060, 1165, 1270, 1375, 1470], 270, 95, 80),
+  nectar: row([72, 330, 435, 520, 600], 465, 80, 70),
+  mushroom: row([865, 1012, 1115, 1258], 465, 110, 90),
+  plant: row([75, 170, 290, 410], 650, 70, 72),
+  dryad: row([848, 950, 1055, 1160], 650, 95, 85),
+  boss: row([95, 282, 460], 880, 165, 165),
+};
+
+
+===== src/hooks/useZodForm.js =====
+import { useState } from 'react';
+
+export function useZodForm(schema, initialValues) {
+  const [values, setValues] = useState(initialValues);
+  const [errors, setErrors] = useState({});
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setValues((v) => ({ ...v, [name]: value }));
+    setErrors((er) => ({ ...er, [name]: undefined }));
+  };
+
+  const validate = () => {
+    const result = schema.safeParse(values);
+    if (result.success) { setErrors({}); return result.data; }
+    const fieldErrors = {};
+    for (const issue of result.error.issues) {
+      const key = issue.path[0];
+      if (key && !fieldErrors[key]) fieldErrors[key] = issue.message;
+    }
+    setErrors(fieldErrors);
+    return null;
+  };
+
+  return { values, errors, handleChange, validate };
+}
+
+
+===== src/index.css =====
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0b1f12;
+  --card: #17401f;
+  --card-2: #1d4a25;
+  --line: #5fae2e;
+  --line-soft: #2f6b2a;
+  --text: #f5efc8;
+  --muted: #cfe6b8;
+  --accent: #8fe36a;
+  --pink: #ff8fb8;
+  --err: #ff8b8b;
+  --serif: 'Cinzel', Georgia, serif;
+  --pixel: 'Pixelify Sans', system-ui, sans-serif;
+  /* Proporção do jogo: igual a W/H do Engine.js */
+  --game-w: 1080;
+  --game-h: 720;
+  font-family: var(--pixel);
+  color: var(--text);
+  background: #0b1f12;
+}
+
+body {
+  min-height: 100vh;
+  background: url('/assets/fundo-menu.png') center / cover fixed, var(--bg);
+}
+a { color: var(--accent); }
+p { margin: .5rem 0; }
+h1 { margin-bottom: .75rem; }
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+
+/* ---------- Topo ---------- */
+.topbar {
+  display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between;
+  padding: .6rem 1rem; background: rgba(8, 30, 12, .75); border-bottom: 2px solid var(--line-soft);
+  backdrop-filter: blur(3px);
+}
+.topbar-clear { background: transparent; border-color: transparent; backdrop-filter: none; }
+.brand { font-family: var(--serif); font-weight: 800; text-decoration: none; color: var(--text); }
+.topbar nav { display: flex; flex-wrap: wrap; gap: .9rem; }
+.topbar nav a { text-decoration: none; color: var(--muted); text-shadow: 0 1px 2px #000; }
+.topbar nav a.active { color: var(--accent); font-weight: 700; }
+
+.alert { background: #5a3a12; color: #ffe2b0; padding: .5rem 1rem; text-align: center; }
+.content { flex: 1; padding: 1rem; display: flex; justify-content: center; align-items: flex-start; }
+.content-game { padding: .4rem; }
+
+/* ---------- Título ornamentado ---------- */
+.title-ornate {
+  position: relative; font-family: var(--serif); font-weight: 800; text-align: center;
+  font-size: clamp(2.4rem, 8vw, 5rem); line-height: 1; color: var(--text); text-transform: uppercase;
+  padding: 1.6rem 2.5rem 1.8rem; margin: 0 auto 1rem;
+  text-shadow: 0 0 14px rgba(255, 240, 170, .55), 0 3px 0 #1a3d13;
+  background: radial-gradient(ellipse at center, rgba(15, 55, 20, .92) 40%, rgba(15, 55, 20, 0) 72%);
+}
+.title-ornate small { display: block; font-size: .5em; letter-spacing: .05em; }
+.title-ornate::before, .title-ornate::after {
+  position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-size: clamp(.9rem, 2.4vw, 1.4rem); letter-spacing: .4em; color: var(--pink);
+  text-shadow: 0 0 6px rgba(255, 143, 184, .6);
+}
+.title-ornate::before { content: '❀ ❦ ✿ ❦ ❀'; top: .2rem; }
+.title-ornate::after { content: '✿ ~ ❀ ~ ✦ ~ ❀ ~ ✿'; bottom: .2rem; }
+
+/* ---------- Botões ---------- */
+.btn-leaf {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-width: 220px; padding: .7rem 2.2rem; margin: .5rem auto;
+  font-family: var(--pixel); font-size: 1.2rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--text); text-decoration: none; cursor: pointer;
+  background: linear-gradient(#256b2a, #164a1c); border: 2px solid var(--line);
+  border-radius: 999px / 60%; box-shadow: 0 0 0 3px rgba(20, 60, 20, .8), 0 6px 16px rgba(0, 0, 0, .45);
+  transition: transform .12s, filter .2s;
+}
+.btn-leaf::before, .btn-leaf::after {
+  content: '✿'; position: absolute; top: 50%; transform: translateY(-50%);
+  color: var(--pink); font-size: 1.4rem; text-shadow: 0 0 6px rgba(255, 143, 184, .7);
+}
+.btn-leaf::before { left: -.9rem; }
+.btn-leaf::after { right: -.9rem; }
+.btn-leaf:hover { transform: translateY(-2px); filter: brightness(1.15); }
+
+.btn-pill {
+  display: inline-block; padding: .4rem 1.3rem; border-radius: 999px; cursor: pointer;
+  font-family: var(--pixel); font-size: 1rem; color: var(--text); text-decoration: none;
+  background: transparent; border: 2px solid var(--line); transition: background .2s;
+}
+.btn-pill:hover, .btn-pill.active { background: rgba(143, 227, 106, .2); }
+.btn-pill:disabled { opacity: .6; cursor: wait; }
+
+.btn {
+  display: inline-block; border: 2px solid var(--line); cursor: pointer; text-decoration: none;
+  background: linear-gradient(#256b2a, #164a1c); color: var(--text); font-family: var(--pixel); font-weight: 700;
+  padding: .55rem 1.2rem; border-radius: 999px; font-size: 1rem; transition: transform .1s, opacity .2s;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:disabled { opacity: .6; cursor: wait; }
+.btn.ghost { background: transparent; }
+.btn.big { font-size: 1.3rem; padding: .8rem 2.4rem; margin: 1rem 0; }
+.btn.small { padding: .15rem .6rem; font-size: .9rem; }
+.btn.full { width: 100%; margin-top: .5rem; }
+
+/* ---------- Menu ---------- */
+.menu { width: 100%; max-width: 720px; display: flex; flex-direction: column; align-items: center; padding-top: 4vh; }
+.menu-links { display: flex; flex-direction: column; align-items: center; gap: .7rem; margin-top: 1rem; }
+.link-pixel {
+  font-family: var(--pixel); font-size: 1.15rem; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text); text-decoration: none; background: none; border: none; cursor: pointer;
+  text-shadow: 0 2px 3px #000; transition: color .2s;
+}
+.link-pixel:hover { color: var(--accent); }
+.settings {
+  background: rgba(15, 55, 20, .9); border: 2px solid var(--line); border-radius: 14px;
+  padding: 1rem 1.2rem; text-align: center; width: min(92vw, 380px);
+}
+.diffs, .actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin: .7rem 0; }
+.controls { list-style: none; color: var(--muted); line-height: 1.8; font-size: .9rem; }
+
+/* ---------- Moldura (ranking, perfil, formulários) ---------- */
+.screen { width: 100%; max-width: 760px; display: flex; flex-direction: column; align-items: center; }
+.frame, .card {
+  position: relative; width: 100%; max-width: 760px; padding: 1.5rem 2rem;
+  background: rgba(23, 64, 31, .96); border: 3px solid var(--line); border-radius: 18px;
+  box-shadow: 0 0 0 4px rgba(10, 40, 12, .7), 0 12px 30px rgba(0, 0, 0, .5);
+}
+.frame::before, .frame::after, .card::before, .card::after {
+  content: '✿'; position: absolute; font-size: 1.8rem; color: var(--pink);
+  text-shadow: 0 0 6px rgba(255, 143, 184, .7);
+}
+.frame::before, .card::before { top: -1.1rem; left: -.8rem; }
+.frame::after, .card::after { bottom: -1.1rem; right: -.8rem; }
+.card.narrow { max-width: 420px; }
+.card h1 {
+  font-family: var(--serif); text-transform: uppercase; text-align: center; font-size: clamp(1.8rem, 6vw, 3rem);
+  text-shadow: 0 0 12px rgba(255, 240, 170, .5);
+}
+.center { text-align: center; }
+
+.table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: 1.05rem; }
+.table th {
+  padding: .6rem; text-align: left; text-transform: uppercase; letter-spacing: .06em;
+  border-bottom: 3px solid var(--line);
+}
+.table td { padding: .55rem .6rem; border-bottom: 2px solid var(--line-soft); }
+.table tbody tr:nth-child(1) td { color: #ffd76a; font-weight: 700; }
+.table tbody tr:nth-child(1) td:first-child::before { content: '👑 '; }
+.table tbody tr:nth-child(2) td { color: #e6eef3; }
+.table tbody tr:nth-child(3) td { color: #e0a36a; }
+
+.stats { list-style: none; margin: 1rem 0; line-height: 1.9; }
+
+.achievements { list-style: none; display: flex; flex-direction: column; gap: .6rem; }
+.achievements li {
+  display: flex; gap: .8rem; align-items: center; padding: .6rem; border-bottom: 2px solid var(--line-soft); opacity: .55;
+}
+.achievements li.done { opacity: 1; }
+.achievements small { display: block; color: var(--muted); }
+.ach-icon { font-size: 1.5rem; }
+
+/* ---------- Formulários ---------- */
+.field { display: flex; flex-direction: column; gap: .3rem; margin-bottom: .9rem; }
+.field span { font-size: .95rem; color: var(--muted); }
+.field input {
+  padding: .6rem .8rem; border-radius: 10px; border: 2px solid var(--line-soft);
+  background: #0f2e15; color: var(--text); font-family: var(--pixel); font-size: 1rem;
+}
+.field input:focus { outline: none; border-color: var(--accent); }
+.field input.invalid { border-color: var(--err); }
+.error { color: var(--err); }
+.ok { color: var(--accent); }
+
+/* ---------- Jogo ---------- */
+.game-wrap {
+  position: relative;
+  /* altura disponível abaixo do menu x proporção do jogo */
+  width: min(100%, calc((100dvh - 70px) * var(--game-w) / var(--game-h)));
+  display: flex; flex-direction: column;
+}
+.hud {
+  position: absolute; top: .5rem; left: .5rem; right: .5rem; z-index: 2;
+  background: rgba(15, 55, 20, .75); border: 2px solid var(--line); border-radius: 12px;
+  padding: .3rem .7rem; display: flex; flex-direction: column; gap: .3rem; font-weight: 600;
+  backdrop-filter: blur(2px);
+}
+.hud-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.energy { flex: 1; height: 8px; background: #0d2415; border-radius: 6px; overflow: hidden; border: 1px solid var(--line-soft); }
+.energy-fill { height: 100%; background: linear-gradient(90deg, #6ad2ff, var(--accent)); transition: width .15s; }
+.energy-fill.full { background: linear-gradient(90deg, #ffe680, var(--pink)); animation: pulse 1s infinite; }
+
+.stage { position: relative; width: 100%; aspect-ratio: var(--game-w) / var(--game-h); margin: 0 auto; }
+.game-canvas {
+  width: 100%; height: 100%; display: block; border-radius: 14px; background: #000;
+  touch-action: none; user-select: none; border: 3px solid var(--line);
+}
+.overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 15, 5, .55); border-radius: 14px; padding: 1rem; z-index: 3;
+}
+.panel {
+  background: rgba(23, 64, 31, .97); border: 3px solid var(--line); border-radius: 16px;
+  padding: 1.4rem; text-align: center; width: 100%; max-width: 340px;
+}
+.panel h2 { font-family: var(--serif); margin-bottom: .8rem; }
+
+/* Game over */
+.gameover { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1.4rem; }
+.gameover .frame { padding: 1.2rem 1rem; text-align: center; }
+.eyebrow { font-size: .85rem; letter-spacing: .15em; text-transform: uppercase; }
+.go-title {
+  font-family: var(--serif); text-transform: uppercase; font-size: clamp(1.4rem, 6vw, 2.2rem);
+  margin: .4rem 0 .9rem; padding-bottom: .6rem; border-bottom: 3px solid var(--line);
+  text-shadow: 0 0 12px rgba(255, 240, 170, .55);
+}
+.go-stats { display: grid; grid-template-columns: repeat(4, 1fr); }
+.go-stats div { display: flex; flex-direction: column; gap: .5rem; padding: .3rem; }
+.go-stats div + div { border-left: 3px solid var(--line); }
+.go-stats span { font-size: .85rem; }
+.go-stats strong { font-family: var(--serif); font-size: 1.5rem; }
+.go-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.2rem; }
+.gameover .btn-leaf { min-width: 0; font-size: 1rem; padding: .6rem 1.6rem; }
+
+.toast {
+  position: absolute; top: 80px; left: 50%; transform: translateX(-50%); z-index: 2;
+  background: rgba(15, 55, 20, .9); border: 2px solid var(--line); padding: .4rem .9rem; border-radius: 20px;
+  font-weight: 600; white-space: nowrap; pointer-events: none; animation: fade 2s forwards;
+}
+
+@keyframes pulse { 50% { opacity: .6; } }
+@keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (max-width: 520px) {
+  .content { padding: .5rem; }
+  .content-game { padding: .2rem; }
+  .frame, .card { padding: 1rem; }
+  .title-ornate { padding: 1.4rem 1rem 1.6rem; }
+  .table th:nth-child(5), .table td:nth-child(5) { display: none; }
+  .go-stats { grid-template-columns: repeat(2, 1fr); row-gap: .6rem; }
+  .go-stats div:nth-child(3) { border-left: none; }
+  .btn-leaf { min-width: 180px; font-size: 1rem; }
+}
+
+
+===== src/lib/supabaseClient.js =====
+import { createClient } from '@supabase/supabase-js';
+
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+export const supabase = url && key ? createClient(url, key) : null;
+
+export function requireSupabase() {
+  if (!supabase) {
+    throw new Error('Supabase não configurado: defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no .env');
+  }
+  return supabase;
+}
+
+
+===== src/main.jsx =====
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import App from './App.jsx';
+import { AuthProvider } from './context/AuthContext.jsx';
+import { PendingScoreProvider } from './context/PendingScoreContext.jsx';
+import './index.css';
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <AuthProvider>
+        <PendingScoreProvider>
+          <App />
+        </PendingScoreProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </React.StrictMode>
+);
+
+
+===== src/pages/Achievements.jsx =====
+import { Link } from 'react-router-dom';
+
+const LIST = [
+  { id: 'first', name: 'Primeiro voo', desc: 'Termine uma partida', ok: (s) => s.games >= 1 },
+  { id: 'k50', name: 'Caçadora', desc: 'Derrote 50 inimigos em uma partida', ok: (s) => s.bestKills >= 50 },
+  { id: 'l5', name: 'Floresta profunda', desc: 'Alcance o nível 5', ok: (s) => s.bestLevel >= 5 },
+  { id: 's10k', name: 'Brilho estelar', desc: 'Faça 10.000 pontos', ok: (s) => s.bestScore >= 10000 },
+  { id: 'win', name: 'Guardiã da floresta', desc: 'Derrote a Comandante', ok: (s) => s.wins >= 1 },
+];
+
+export default function Achievements() {
+  const s = JSON.parse(localStorage.getItem('lf-stats') ?? '{}');
+  const stats = { games: 0, bestKills: 0, bestLevel: 0, bestScore: 0, wins: 0, ...s };
+  return (
+    <section className="screen">
+      <h1 className="title-ornate">Conquistas</h1>
+      <div className="frame">
+        <ul className="achievements">
+          {LIST.map((a) => {
+            const done = a.ok(stats);
+            return (
+              <li key={a.id} className={done ? 'done' : ''}>
+                <span className="ach-icon">{done ? '🌸' : '🔒'}</span>
+                <div>
+                  <strong>{a.name}</strong>
+                  <small>{a.desc}</small>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <Link className="btn-leaf" to="/">← Voltar</Link>
+    </section>
+  );
+}
+
+
+===== src/pages/Game.jsx =====
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import Engine, { W, H } from '../game/Engine.js';
+import { loadAssets } from '../game/assets.js';
+import Hud from '../components/Hud.jsx';
+import GameOverPanel from '../components/GameOverPanel.jsx';
+
+const INITIAL_HUD = { score: 0, lives: 3, level: 1, energy: 0, power: 1 };
+
+export default function Game() {
+  const canvasRef = useRef(null);
+  const engineRef = useRef(null);
+  const msgTimer = useRef(null);
+  const [params] = useSearchParams();
+  const difficulty = params.get('d') ?? 'normal';
+  const [hud, setHud] = useState(INITIAL_HUD);
+  const [paused, setPaused] = useState(false);
+  const [message, setMessage] = useState('');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    loadAssets()
+      .then((assets) => {
+        if (!alive) return;
+        const engine = new Engine(canvasRef.current, assets, {
+          difficulty,
+          onHud: setHud,
+          onEvent: (type, data) => {
+            if (type === 'pause') setPaused(data);
+            if (type === 'end') setResult(data);
+            if (type === 'message') {
+              setMessage(data);
+              clearTimeout(msgTimer.current);
+              msgTimer.current = setTimeout(() => setMessage(''), 2000);
+            }
+          },
+        });
+        engineRef.current = engine;
+        engine.start();
+        setLoading(false);
+      })
+      .catch((e) => alive && setError(e.message));
+    return () => {
+      alive = false;
+      clearTimeout(msgTimer.current);
+      engineRef.current?.destroy();
+      engineRef.current = null;
+    };
+  }, [difficulty]);
+
+  const restart = () => {
+    setResult(null);
+    setPaused(false);
+    engineRef.current?.reset();
+  };
+
+  return (
+    <section className="game-wrap">
+      <Hud hud={hud} paused={paused} onPause={() => engineRef.current?.togglePause()} />
+      <div className="stage">
+        <canvas ref={canvasRef} width={W} height={H} className="game-canvas" />
+        {loading && !error && <div className="overlay"><p>Carregando floresta...</p></div>}
+        {error && <div className="overlay"><p className="error">{error}</p></div>}
+        {message && <div className="toast">{message}</div>}
+        {paused && !result && (
+          <div className="overlay">
+            <div className="panel">
+              <h2>Pausado</h2>
+              <button className="btn" onClick={() => engineRef.current?.togglePause()}>Continuar</button>
+            </div>
+          </div>
+        )}
+        {result && <GameOverPanel result={result} onRestart={restart} />}
+      </div>
+    </section>
+  );
+}
+
+
+===== src/pages/Login.jsx =====
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { loginSchema } from '../schemas/authSchemas.js';
+import { useZodForm } from '../hooks/useZodForm.js';
+import FormField from '../components/FormField.jsx';
+
+export default function Login() {
+  const { signIn } = useAuth();
+  const navigate = useNavigate();
+  const from = useLocation().state?.from ?? '/';
+  const { values, errors, handleChange, validate } = useZodForm(loginSchema, { email: '', password: '' });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    const data = validate();
+    if (!data) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      await signIn(data);
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="card narrow">
+      <h1>Entrar</h1>
+      <form onSubmit={onSubmit} noValidate>
+        <FormField label="E-mail" name="email" type="email" value={values.email} onChange={handleChange} error={errors.email} autoComplete="email" />
+        <FormField label="Senha" name="password" type="password" value={values.password} onChange={handleChange} error={errors.password} autoComplete="current-password" />
+        {error && <p className="error">{error}</p>}
+        <button className="btn full" disabled={submitting}>{submitting ? 'Entrando...' : 'Entrar'}</button>
+      </form>
+      <p>Não tem conta? <Link to="/cadastro" state={{ from }}>Cadastre-se</Link></p>
+    </section>
+  );
+}
+
+
+===== src/pages/Logout.jsx =====
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+
+export default function Logout() {
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+  useEffect(() => {
+    signOut().catch(() => {}).finally(() => navigate('/', { replace: true }));
+  }, [signOut, navigate]);
+  return <p className="center">Saindo...</p>;
+}
+
+
+===== src/pages/Menu.jsx =====
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+
+const DIFFS = [
+  ['facil', 'Fácil'],
+  ['normal', 'Normal'],
+  ['dificil', 'Difícil'],
+];
+
+export default function Menu() {
+  const navigate = useNavigate();
+  const [diff, setDiff] = useState(() => localStorage.getItem('lf-diff') ?? 'normal');
+  const [settings, setSettings] = useState(false);
+
+  const choose = (d) => {
+    setDiff(d);
+    localStorage.setItem('lf-diff', d);
+  };
+
+  return (
+    <section className="menu">
+      <h1 className="title-ornate">
+        <small>The</small>
+        Last Fairy
+      </h1>
+
+      <button className="btn-leaf" onClick={() => navigate(`/jogar?d=${diff}`)}>
+        🦋 Jogar
+      </button>
+
+      <nav className="menu-links">
+        <button className="link-pixel" onClick={() => setSettings((s) => !s)} aria-expanded={settings}>
+          Configurações
+        </button>
+        {settings && (
+          <div className="settings">
+            <span>Dificuldade</span>
+            <div className="diffs">
+              {DIFFS.map(([k, label]) => (
+                <button
+                  key={k}
+                  className={`btn-pill ${diff === k ? 'active' : ''}`}
+                  onClick={() => choose(k)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <ul className="controls">
+              <li>Mover: setas / WASD ou toque</li>
+              <li>Tiro: Espaço · Tiro alternativo: Shift</li>
+              <li>Especial: E · Pausar: P / Esc</li>
+            </ul>
+          </div>
+        )}
+        <Link className="link-pixel" to="/conquistas">Conquistas</Link>
+        <Link className="link-pixel" to="/ranking">Ranking</Link>
+      </nav>
+    </section>
+  );
+}
+
+
+===== src/pages/NotFound.jsx =====
+import { Link } from 'react-router-dom';
+
+export default function NotFound() {
+  return (
+    <section className="card narrow center">
+      <h1>404</h1>
+      <p>Essa trilha não existe na floresta.</p>
+      <Link className="btn" to="/">Voltar ao menu</Link>
+    </section>
+  );
+}
+
+
+===== src/pages/Profile.jsx =====
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { fetchMyRecord } from '../services/scoreService.js';
+
+export default function Profile() {
+  const { user, displayName } = useAuth();
+  const [record, setRecord] = useState(undefined);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetchMyRecord(user.id).then(setRecord).catch((e) => setError(e.message));
+  }, [user.id]);
+
+  return (
+    <section className="card narrow">
+      <h1>👤 {displayName}</h1>
+      <p>{user.email}</p>
+      {error && <p className="error">{error}</p>}
+      {record === undefined && !error && <p>Carregando recorde...</p>}
+      {record === null && <p>Você ainda não salvou nenhuma pontuação.</p>}
+      {record && (
+        <ul className="stats">
+          <li>Melhor pontuação: <strong>{record.best_score}</strong></li>
+          <li>Nível: <strong>{record.best_level}</strong></li>
+          <li>Data: {new Date(record.updated_at).toLocaleString('pt-BR')}</li>
+        </ul>
+      )}
+      <Link className="btn" to="/jogar">Jogar</Link>
+    </section>
+  );
+}
+
+
+===== src/pages/Ranking.jsx =====
+import { useEffect, useState } from 'react';
+import { fetchRanking } from '../services/scoreService.js';
+import { supabase } from '../lib/supabaseClient.js';
+
+export default function Ranking() {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(!!supabase);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!supabase) return;
+    fetchRanking()
+      .then(setRows)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <section className="card">
+      <h1>🏆 Ranking</h1>
+      {loading && <p>Carregando...</p>}
+      {error && <p className="error">{error}</p>}
+      {!loading && !error && rows.length === 0 && <p>Nenhuma pontuação ainda. Seja o primeiro!</p>}
+      {rows.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr><th>#</th><th>Jogador</th><th>Pontos</th><th>Nível</th><th>Data</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${r.display_name}-${i}`}>
+                <td>{i + 1}</td>
+                <td>{r.display_name}</td>
+                <td>{r.best_score}</td>
+                <td>{r.best_level}</td>
+                <td>{new Date(r.updated_at).toLocaleDateString('pt-BR')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+
+===== src/pages/Register.jsx =====
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { registerSchema } from '../schemas/authSchemas.js';
+import { useZodForm } from '../hooks/useZodForm.js';
+import FormField from '../components/FormField.jsx';
+
+export default function Register() {
+  const { signUp } = useAuth();
+  const navigate = useNavigate();
+  const from = useLocation().state?.from ?? '/';
+  const { values, errors, handleChange, validate } = useZodForm(registerSchema, {
+    displayName: '', email: '', password: '', confirm: '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    const data = validate();
+    if (!data) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await signUp(data);
+      if (res.session) navigate(from, { replace: true });
+      else setInfo('Cadastro feito! Confirme seu e-mail e depois faça login.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="card narrow">
+      <h1>Cadastrar</h1>
+      {info ? (
+        <p className="ok">{info} <Link to="/login" state={{ from }}>Ir para login</Link></p>
+      ) : (
+        <form onSubmit={onSubmit} noValidate>
+          <FormField label="Nome no ranking" name="displayName" value={values.displayName} onChange={handleChange} error={errors.displayName} />
+          <FormField label="E-mail" name="email" type="email" value={values.email} onChange={handleChange} error={errors.email} autoComplete="email" />
+          <FormField label="Senha" name="password" type="password" value={values.password} onChange={handleChange} error={errors.password} autoComplete="new-password" />
+          <FormField label="Confirmar senha" name="confirm" type="password" value={values.confirm} onChange={handleChange} error={errors.confirm} autoComplete="new-password" />
+          {error && <p className="error">{error}</p>}
+          <button className="btn full" disabled={submitting}>{submitting ? 'Cadastrando...' : 'Cadastrar'}</button>
+        </form>
+      )}
+      <p>Já tem conta? <Link to="/login" state={{ from }}>Entrar</Link></p>
+    </section>
+  );
+}
+
+
+===== src/pages/SaveScore.jsx =====
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { usePendingScore } from '../context/PendingScoreContext.jsx';
+import { submitScore } from '../services/scoreService.js';
+
+export default function SaveScore() {
+  const { user, displayName } = useAuth();
+  const { pendingScore, clearPendingScore } = usePendingScore();
+  const [msg, setMsg] = useState(pendingScore ? 'Salvando...' : 'Nenhuma pontuação pendente.');
+  const [error, setError] = useState(false);
+  const sent = useRef(false);
+
+  useEffect(() => {
+    if (!pendingScore || sent.current) return;
+    sent.current = true;
+    submitScore({ userId: user.id, displayName, ...pendingScore })
+      .then(({ updated, record }) =>
+        setMsg(updated ? `🏆 Recorde de ${record.best_score} pontos salvo!` : `Seu recorde continua sendo ${record.best_score}.`)
+      )
+      .catch((e) => { setError(true); setMsg(e.message); })
+      .finally(clearPendingScore);
+  }, [pendingScore, user.id, displayName, clearPendingScore]);
+
+  return (
+    <section className="card narrow center">
+      <h1>Salvar pontuação</h1>
+      <p className={error ? 'error' : 'ok'}>{msg}</p>
+      <div className="actions">
+        <Link className="btn" to="/ranking">Ver ranking</Link>
+        <Link className="btn ghost" to="/jogar">Jogar</Link>
+      </div>
+    </section>
+  );
+}
+
+
+===== src/schemas/authSchemas.js =====
+import { z } from 'zod';
+
+const email = z.string().trim().min(1, 'Informe o e-mail.').email('Digite um e-mail válido.');
+const password = z.string().min(6, 'A senha deve ter pelo menos 6 caracteres.');
+
+export const loginSchema = z.object({ email, password });
+
+export const registerSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(3, 'O nome deve ter pelo menos 3 caracteres.')
+      .max(20, 'O nome deve ter no máximo 20 caracteres.')
+      .regex(/^[\p{L}\p{N} _-]+$/u, 'Use apenas letras, números, espaço, _ ou -.'),
+    email,
+    password,
+    confirm: z.string().min(1, 'Confirme a senha.'),
+  })
+  .refine((d) => d.password === d.confirm, { message: 'As senhas não conferem.', path: ['confirm'] });
+
+
+===== src/services/authService.js =====
+import { requireSupabase } from '../lib/supabaseClient.js';
+
+const MESSAGES = {
+  'Invalid login credentials': 'E-mail ou senha incorretos.',
+  'User already registered': 'Este e-mail já está cadastrado.',
+  'Email not confirmed': 'Confirme seu e-mail antes de entrar.',
+};
+
+const translate = (error) => new Error(MESSAGES[error.message] ?? error.message);
+
+export async function signUp({ email, password, displayName }) {
+  const { data, error } = await requireSupabase().auth.signUp({
+    email,
+    password,
+    options: { data: { display_name: displayName } },
+  });
+  if (error) throw translate(error);
+  return data;
+}
+
+export async function signIn({ email, password }) {
+  const { data, error } = await requireSupabase().auth.signInWithPassword({ email, password });
+  if (error) throw translate(error);
+  return data;
+}
+
+export async function signOut() {
+  const { error } = await requireSupabase().auth.signOut();
+  if (error) throw translate(error);
+}
+
+
+===== src/services/scoreService.js =====
+import { requireSupabase } from '../lib/supabaseClient.js';
+
+export async function fetchRanking(limit = 20) {
+  const { data, error } = await requireSupabase()
+    .from('scores')
+    .select('display_name, best_score, best_level, updated_at')
+    .order('best_score', { ascending: false })
+    .order('updated_at', { ascending: true })
+    .limit(limit);
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchMyRecord(userId) {
+  const { data, error } = await requireSupabase()
+    .from('scores')
+    .select('display_name, best_score, best_level, updated_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function submitScore({ userId, displayName, score, level }) {
+  const current = await fetchMyRecord(userId);
+  if (current && current.best_score >= score) return { updated: false, record: current };
+
+  const { data, error } = await requireSupabase()
+    .from('scores')
+    .upsert({
+      user_id: userId,
+      display_name: displayName,
+      best_score: score,
+      best_level: level,
+      updated_at: new Date().toISOString(),
+    })
+    .select('display_name, best_score, best_level, updated_at')
+    .single();
+  if (error) throw error;
+  return { updated: true, record: data };
+}
+
+
+===== vercel.json =====
+{ "rewrites": [{ "source": "/(.*)", "destination": "/" }] }
+
+
+===== vite.config.js =====
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({ plugins: [react()] });
