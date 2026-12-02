@@ -292,3 +292,52 @@ canvas {
 html {
   scrollbar-gutter: stable;
 }
+/* ---------- Perfil ---------- */
+.profile { max-width: 640px; text-align: center; }
+.profile-header {
+  display: flex; align-items: center; gap: 1.2rem; text-align: left;
+  padding-bottom: 1.1rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--line-soft);
+}
+.profile-avatar {
+  flex: none; display: grid; place-items: center; width: 4.6rem; height: 4.6rem;
+  font-family: var(--serif); font-weight: 800; font-size: 2.2rem; color: var(--text);
+  background: radial-gradient(circle at 30% 25%, #2f8a34, #164a1c);
+  border: 3px solid var(--pink); border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(10, 40, 12, .7), 0 0 14px rgba(255, 143, 184, .45);
+}
+.profile-id { min-width: 0; }
+.profile-eyebrow { text-align: left; font-size: .75rem; }
+.profile-name {
+  margin: .1rem 0; font-family: var(--serif); font-weight: 800; line-height: 1.1;
+  font-size: clamp(1.6rem, 5vw, 2.3rem); color: var(--text);
+  text-shadow: 0 0 10px rgba(255, 240, 170, .35); overflow-wrap: anywhere;
+}
+.profile-email { margin: 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+
+.profile-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .7rem;
+}
+.profile-stat {
+  display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .8rem .5rem;
+  background: rgba(8, 30, 12, .55); border: 1px solid var(--line-soft); border-radius: 12px;
+}
+.profile-stat-icon { font-size: 1.4rem; }
+.profile-stat strong { font-size: 1.6rem; color: var(--accent); line-height: 1.2; }
+.profile-stat-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+
+.profile-note { margin: 1rem 0 0; color: var(--muted); font-size: .85rem; }
+.profile-empty {
+  padding: 1rem; color: var(--muted); background: rgba(8, 30, 12, .45);
+  border: 1px dashed var(--line-soft); border-radius: 12px;
+}
+.profile-empty p { margin: .2rem 0; }
+
+.profile-actions {
+  display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center;
+  margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line-soft);
+}
+
+@media (max-width: 480px) {
+  .profile-header { flex-direction: column; text-align: center; }
+  .profile-eyebrow { text-align: center; }
+}

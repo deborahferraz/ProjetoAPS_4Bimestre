@@ -202,7 +202,7 @@ O Vite informará o endereço local, normalmente `http://localhost:5173`.
 ## Fluxo de autenticação e pontuação
 
 1. A pessoa pode jogar sem conta.
-2. Ao final da partida, a tela de resultado mostra a pontuação e o botão **Entrar e salvar** (visitante) ou **Salvar recorde** (usuário logado).
+2. Ao final da partida, a tela de resultado mostra a pontuação. Se a pessoa estiver logada, o recorde e o progresso das conquistas são salvos automaticamente no Supabase. Se for visitante, aparece o botão Entrar e salvar.
 3. Se não houver sessão, a pontuação é guardada **apenas em memória**, no `PendingScoreContext`, e a pessoa é levada ao login ou cadastro. Nada é gravado no navegador.
 4. Depois de autenticada, a pessoa é redirecionada para `/salvar`, que envia a pontuação ao Supabase associada à conta e ao nome de exibição.
 5. Cada jogador tem um único registro. Uma pontuação **maior** atualiza o recorde; uma **menor ou igual** não altera o registro existente. Isso é verificado no serviço e também garantido no banco pelo trigger.
