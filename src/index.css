@@ -386,3 +386,13 @@ html {
 
 /* Sombra leve nos ornamentos para destacar do fundo */
 .title-orn { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }
+
+/* Sombreado suave atrás do título (some gradualmente, sem borda marcada) */
+.menu .title-ornate::before {
+  display: block;
+  transform: none;
+  inset: -24% -44%;
+  background: radial-gradient(ellipse closest-side,
+    rgba(8, 32, 12, .8) 0%, rgba(8, 32, 12, .55) 50%, rgba(8, 32, 12, 0) 100%);
+  filter: blur(6px);
+}
