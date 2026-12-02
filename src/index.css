@@ -341,3 +341,48 @@ html {
   .profile-header { flex-direction: column; text-align: center; }
   .profile-eyebrow { text-align: center; }
 }
+/* ---------- Título do menu com ornamentos florais ---------- */
+.menu .title-ornate {
+  position: relative; isolation: isolate;
+  width: fit-content; max-width: 100%; margin: 0 auto .25rem;
+  /* o espaço em cima e embaixo abriga os ornamentos (tudo em "em", então escala com o título) */
+  padding: 1.1em 0 1.05em;
+  font-size: clamp(2.4rem, 8vw, 5rem); line-height: 1;
+  background: none;
+}
+.menu .title-ornate::before {
+  content: ''; position: absolute; inset: -6% -24%; z-index: -2;
+  background: radial-gradient(ellipse at center, rgba(15, 55, 20, .85) 35%, rgba(15, 55, 20, 0) 72%);
+}
+.menu .title-ornate::after { content: none; }
+
+.title-the {
+  position: relative; z-index: 1; display: block;
+  font-size: .5em; letter-spacing: .05em; line-height: 1;
+}
+.title-main { position: relative; z-index: 1; display: block; white-space: nowrap; }
+
+.title-orn {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  height: auto; z-index: 0; pointer-events: none; user-select: none;
+}
+.title-orn-top { top: 0; width: 90%; }
+.title-orn-base { bottom: 0; width: min(115%, 94vw); }
+
+@media (max-height: 600px) {
+  .menu .title-ornate { font-size: clamp(2rem, 6vw, 3.4rem); }
+}
+/* Remove a mancha escura atrás do título */
+.menu .title-ornate::before { display: none; }
+
+/* Mantém a leitura com brilho dourado suave e contorno escuro fino */
+.menu .title-the,
+.menu .title-main {
+  text-shadow:
+    0 0 14px rgba(255, 240, 170, .55),
+    0 2px 0 #1a3d13,
+    0 0 4px rgba(8, 30, 12, .9);
+}
+
+/* Sombra leve nos ornamentos para destacar do fundo */
+.title-orn { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }

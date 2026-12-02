@@ -10,9 +10,21 @@ export default function Menu() {
 
   return (
     <section className="menu">
-      <h1 className="title-ornate">
-        <small>The</small>
-        Last Fairy
+      <h1 className="title-ornate" aria-label="The Last Fairy">
+        <img
+          className="title-orn title-orn-top"
+          src="/assets/ornamento-topo.png"
+          alt=""
+          aria-hidden="true"
+        />
+        <span className="title-the" aria-hidden="true">The</span>
+        <span className="title-main" aria-hidden="true">Last Fairy</span>
+        <img
+          className="title-orn title-orn-base"
+          src="/assets/ornamento-base.png"
+          alt=""
+          aria-hidden="true"
+        />
       </h1>
 
       <button className="btn-leaf" onClick={startGame}>
