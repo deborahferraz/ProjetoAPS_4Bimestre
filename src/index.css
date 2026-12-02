@@ -372,8 +372,6 @@ html {
 @media (max-height: 600px) {
   .menu .title-ornate { font-size: clamp(2rem, 6vw, 3.4rem); }
 }
-/* Remove a mancha escura atrás do título */
-.menu .title-ornate::before { display: none; }
 
 /* Mantém a leitura com brilho dourado suave e contorno escuro fino */
 .menu .title-the,
@@ -393,6 +391,6 @@ html {
   transform: none;
   inset: -24% -44%;
   background: radial-gradient(ellipse closest-side,
-    rgba(8, 32, 12, .8) 0%, rgba(8, 32, 12, .55) 50%, rgba(8, 32, 12, 0) 100%);
+    rgba(8, 32, 12, .20) 0%, rgba(8, 32, 12, .80) 50%, rgba(8, 32, 12, 0) 100%);
   filter: blur(6px);
 }
