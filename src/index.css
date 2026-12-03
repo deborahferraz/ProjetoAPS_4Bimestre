@@ -367,7 +367,7 @@ html {
   height: auto; z-index: 0; pointer-events: none; user-select: none;
 }
 .title-orn-top { top: 0; width: 90%; }
-.title-orn-base { bottom: 0; width: min(115%, 94vw); }
+.title-orn-base { bottom: .3em; width: min(115%, 94vw); }
 
 @media (max-height: 600px) {
   .menu .title-ornate { font-size: clamp(2rem, 6vw, 3.4rem); }
