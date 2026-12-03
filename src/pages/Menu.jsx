@@ -27,15 +27,24 @@ export default function Menu() {
         />
       </h1>
 
-      <button className="btn-leaf" onClick={startGame}>
-        🦋 Jogar
-      </button>
+      <div className="menu-actions">
+        <img
+          className="menu-fairy"
+          src="/assets/fada-menu.png"
+          alt=""
+          aria-hidden="true"
+        />
 
-      <nav className="menu-links" aria-label="Menu principal">
-        <Link className="link-pixel" to="/configuracoes">Configurações</Link>
-        <Link className="link-pixel" to="/conquistas">Conquistas</Link>
-        <Link className="link-pixel" to="/ranking">Ranking</Link>
-      </nav>
+        <button className="btn-leaf" onClick={startGame}>
+          🦋 Jogar
+        </button>
+
+        <nav className="menu-links" aria-label="Menu principal">
+          <Link className="link-pixel" to="/configuracoes">Configurações</Link>
+          <Link className="link-pixel" to="/conquistas">Conquistas</Link>
+          <Link className="link-pixel" to="/ranking">Ranking</Link>
+        </nav>
+      </div>
     </section>
   );
 }

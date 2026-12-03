@@ -394,3 +394,28 @@ html {
     rgba(8, 32, 12, .20) 0%, rgba(8, 32, 12, .80) 50%, rgba(8, 32, 12, 0) 100%);
   filter: blur(6px);
 }
+/* ---------- Fadinha ao lado do menu ---------- */
+.menu-actions {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 1rem; width: fit-content; max-width: 100%;
+}
+.menu-fairy {
+  position: absolute; top: 3rem; right: 100%;
+  margin-right: clamp(2rem, 7vw, 7rem);
+  width: clamp(64px, 8vw, 110px); height: auto;
+  pointer-events: none; user-select: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .35));
+  animation: fada-flutuar 3.2s ease-in-out infinite;
+}
+@keyframes fada-flutuar {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-fairy { animation: none; }
+}
+/* em telas estreitas não há espaço ao lado do menu */
+@media (max-width: 700px) {
+  .menu-fairy { display: none; }
+}
