@@ -8,12 +8,12 @@ O projeto foi desenvolvido para as disciplinas de **Análise e Projeto de Sistem
 
 **Endereço:** https://projeto-aps-4-bimestre.vercel.app
 
-**Repositório:** https://github.com/deborahferraz/ProjetoAPS_4Bimestre.git
+**Repositório:** https://github.com/deborahferraz/ProjetoAPS_4Bimestre
 
 ## 👥 Equipe
 
-- <Deborah Ferraz Pontes>
-- <Kaio Mnagolin Fernandes>
+- Deborah Ferraz Pontes
+- Kaio Mangolin Fernandes
 
 ## Funcionalidades
 
@@ -40,6 +40,7 @@ O projeto foi desenvolvido para as disciplinas de **Análise e Projeto de Sistem
 - Recorde individual salvo no Supabase e ranking público ordenado.
 - Políticas de segurança (RLS) no banco de dados.
 - Formulários controlados com validação feita com Zod.
+- Perfil do jogador com escolha de avatar, guardada nos metadados da conta no Supabase Auth (sem tabela adicional).
 
 ## Tecnologias utilizadas
 
@@ -60,8 +61,9 @@ fadinha-floresta/
 ├── public/
 │   └── assets/            # imagens e sprites do jogo
 ├── src/
-│   ├── components/        # Layout, Hud, GameOverPanel, FormField, ProtectedRoute...
+│   ├── components/        # Layout, Hud, GameOverPanel, FormField, Avatar, ProtectedRoute...
 │   ├── context/           # AuthContext e PendingScoreContext
+│   ├── data/              # lista de avatares
 │   ├── game/              # engine do jogo, inimigos e sprites
 │   ├── hooks/             # useZodForm
 │   ├── lib/               # cliente do Supabase
@@ -90,7 +92,7 @@ fadinha-floresta/
 | `/cadastro` | Cadastro de usuários | Público |
 | `/login` | Login | Público |
 | `/sair` | Encerramento da sessão | Público (encerra a sessão, se houver) |
-| `/perfil` | Perfil e recorde individual | Autenticado |
+| `/perfil` | Perfil, avatar e recorde individual | Autenticado |
 | `/salvar` | Registro da pontuação pendente | Autenticado |
 | `*` | Página 404 | Público |
 
@@ -202,7 +204,7 @@ O Vite informará o endereço local, normalmente `http://localhost:5173`.
 ## Fluxo de autenticação e pontuação
 
 1. A pessoa pode jogar sem conta.
-2. Ao final da partida, a tela de resultado mostra a pontuação. Se a pessoa estiver logada, o recorde e o progresso das conquistas são salvos automaticamente no Supabase. Se for visitante, aparece o botão Entrar e salvar.
+2. Ao final da partida, a tela de resultado mostra a pontuação. Se a pessoa estiver logada, o recorde e o progresso das conquistas são **salvos automaticamente** no Supabase. Se for visitante, aparece o botão **Entrar e salvar**.
 3. Se não houver sessão, a pontuação é guardada **apenas em memória**, no `PendingScoreContext`, e a pessoa é levada ao login ou cadastro. Nada é gravado no navegador.
 4. Depois de autenticada, a pessoa é redirecionada para `/salvar`, que envia a pontuação ao Supabase associada à conta e ao nome de exibição.
 5. Cada jogador tem um único registro. Uma pontuação **maior** atualiza o recorde; uma **menor ou igual** não altera o registro existente. Isso é verificado no serviço e também garantido no banco pelo trigger.
@@ -212,7 +214,7 @@ O ranking exibe apenas o nome de exibição escolhido no cadastro; o e-mail nunc
 
 ## Estado compartilhado (Context API)
 
-- `AuthContext`: sessão, usuário, nome de exibição e funções de login, cadastro e logout, usadas pelo layout, pelas rotas protegidas, pelo jogo e pelas telas de perfil e conquistas.
+- `AuthContext`: sessão, usuário, nome de exibição, avatar e funções de login, cadastro, logout e troca de avatar, usadas pelo layout, pelas rotas protegidas, pelo jogo e pelas telas de perfil e conquistas.
 - `PendingScoreContext`: pontuação que aguarda autenticação para ser registrada, mantida somente em memória.
 
 ## Validação de formulários
@@ -264,4 +266,4 @@ O arquivo `vercel.json` redireciona todas as rotas para `index.html`, permitindo
 4. Consultar o ranking e confirmar que o nome exibido é o de exibição, sem e-mail.
 5. Recarregar a página e abrir a aplicação em outro navegador para confirmar que o recorde continua salvo e que a sessão se mantém.
 6. Jogar de novo com pontuação menor (o recorde não muda) e depois com pontuação maior (o recorde é atualizado).
-7. Acessar `/perfil` logado e fazer logout; tentar abrir `/perfil` sem sessão e ver o redirecionamento para o login.
+7. Acessar `/perfil` logado, trocar o avatar e fazer logout; tentar abrir `/perfil` sem sessão e ver o redirecionamento para o login.
