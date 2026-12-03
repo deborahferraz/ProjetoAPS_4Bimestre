@@ -1,4 +1,5 @@
 import { requireSupabase } from '../lib/supabaseClient.js';
+import { getAvatar } from '../data/avatars.js';
 
 const MESSAGES = {
   'Invalid login credentials': 'E-mail ou senha incorretos.',
@@ -27,4 +28,16 @@ export async function signIn({ email, password }) {
 export async function signOut() {
   const { error } = await requireSupabase().auth.signOut();
   if (error) throw translate(error);
+}
+
+// Salva o avatar escolhido nos metadados da conta (null volta para a inicial do nome).
+export async function updateAvatar(avatarId) {
+  if (avatarId !== null && !getAvatar(avatarId)) {
+    throw new Error('Avatar inválido.');
+  }
+  const { data, error } = await requireSupabase().auth.updateUser({
+    data: { avatar: avatarId },
+  });
+  if (error) throw translate(error);
+  return data.user;
 }

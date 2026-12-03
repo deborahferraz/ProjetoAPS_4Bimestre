@@ -20,14 +20,23 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => {
     const user = session?.user ?? null;
+
+    // Salva o avatar e atualiza a sessão em memória para a tela refletir a troca na hora.
+    const updateAvatar = async (avatarId) => {
+      const updatedUser = await auth.updateAvatar(avatarId);
+      setSession((current) => (current ? { ...current, user: updatedUser } : current));
+    };
+
     return {
       session,
       user,
       loading,
       displayName: user?.user_metadata?.display_name ?? 'Jogador',
+      avatar: user?.user_metadata?.avatar ?? null,
       signIn: auth.signIn,
       signUp: auth.signUp,
       signOut: auth.signOut,
+      updateAvatar,
     };
   }, [session, loading]);
 

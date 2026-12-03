@@ -419,3 +419,44 @@ html {
 @media (max-width: 700px) {
   .menu-fairy { display: none; }
 }
+/* ---------- Avatar do perfil ---------- */
+.avatar {
+  display: inline-grid; place-items: center; flex: none; overflow: hidden;
+  font-family: var(--serif); font-weight: 800; color: var(--text); line-height: 1;
+  background: radial-gradient(circle at 30% 25%, #2f8a34, #164a1c);
+  border: 3px solid var(--pink); border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(10, 40, 12, .7), 0 0 14px rgba(255, 143, 184, .45);
+}
+.avatar img { width: 82%; height: 82%; object-fit: contain; image-rendering: auto; }
+.avatar-lg { width: 4.6rem; height: 4.6rem; font-size: 2.2rem; }
+.avatar-md { width: 3.4rem; height: 3.4rem; font-size: 1.6rem; }
+
+/* botão que envolve o avatar grande do cabeçalho */
+.profile-avatar-btn {
+  position: relative; flex: none; padding: 0; border: 0; background: none; cursor: pointer;
+  border-radius: 50%; transition: transform .12s, filter .2s;
+}
+.profile-avatar-btn:hover { transform: scale(1.06); filter: brightness(1.1); }
+.profile-avatar-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.profile-avatar-edit {
+  position: absolute; right: -.15rem; bottom: -.15rem; display: grid; place-items: center;
+  width: 1.5rem; height: 1.5rem; font-size: .8rem; color: #1a3d13;
+  background: var(--accent); border: 2px solid #164a1c; border-radius: 50%;
+}
+
+/* seletor de avatares */
+.avatar-picker {
+  margin-bottom: 1.1rem; padding: 1rem; text-align: center;
+  background: rgba(8, 30, 12, .55); border: 1px solid var(--line-soft); border-radius: 12px;
+}
+.avatar-picker-title { margin: 0 0 .7rem; color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .1em; }
+.avatar-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
+.avatar-option {
+  padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%;
+  transition: transform .12s, filter .2s;
+}
+.avatar-option:hover:not(:disabled) { transform: translateY(-3px) scale(1.06); }
+.avatar-option:disabled { opacity: .6; cursor: wait; }
+.avatar-option:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.avatar-option.selected .avatar { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(10, 40, 12, .7), 0 0 14px rgba(255, 240, 170, .7); }
+.avatar-reset { margin-top: .9rem; font-size: .9rem; }
